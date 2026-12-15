@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e9eeee" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#10191a" media="(prefers-color-scheme:dark)">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Garage">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Garage</title>
+<style>
+:root{color-scheme:light dark;--bg:#e9eeee;--card:#fbfdfd;--ink:#142224;--mute:#566a6d;--line:#d3dddd;--soft:#dfe8e8;--acc:#0b6670;--on:#fff;--open:#b34a0c;--bad:#b3261e;--ok:#1d7a3a}
+@media(prefers-color-scheme:dark){:root{--bg:#10191a;--card:#192527;--ink:#e8f0f0;--mute:#9bb0b2;--line:#2b3b3d;--soft:#243436;--acc:#6cc5cd;--on:#0b1a1c;--open:#f2a065;--bad:#ff9a90;--ok:#7fd49a}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+main{max-width:540px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 20px}
+[hidden]{display:none!important}
+h1{font-size:26px;letter-spacing:-.02em;margin:0}h2{font-size:17px;margin:0 0 8px}
+p{margin:4px 0 0}.mute{color:var(--mute);font-size:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:0;border-radius:12px;min-height:48px;padding:10px 16px;background:var(--soft);font-weight:600;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}button.main{background:var(--acc);color:var(--on)}
+button.text{background:none;color:var(--bad);padding:8px 6px;min-height:40px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 10px}
+textarea{min-height:80px;font-size:13px;word-break:break-all}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.net{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+.lock{text-align:center;padding:26px 18px 18px}
+.cyl{width:148px;height:148px;margin:0 auto 16px;display:block;color:var(--acc)}
+.cyl .slot{transform-origin:60px 60px;transition:transform .9s cubic-bezier(.3,.8,.3,1)}
+.open .cyl{color:var(--open)}.open .slot{transform:rotate(90deg)}
+#st{font-size:30px;font-weight:700;letter-spacing:-.02em;color:var(--acc)}.open #st{color:var(--open)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}.two button{min-height:58px}
+.msg{margin-top:12px;min-height:1.4em;font-size:15px}.msg.err{color:var(--bad)}.msg.good{color:var(--ok)}
+.alert{border-color:var(--bad)}.alert b{color:var(--bad)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+li:first-child{border-top:0}li b{display:block;font-weight:600;overflow-wrap:anywhere}li.bad b{color:var(--bad)}
+li time{color:var(--mute);font-size:14px;text-align:right;white-space:nowrap}
+li.c{cursor:pointer}li.c:hover b{color:var(--acc)}
+.days{display:flex;gap:6px;flex-wrap:wrap}.days label{margin:0;display:flex}
+.days input{position:absolute;opacity:0;width:1px;min-height:0}
+.days span{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:40px;border-radius:10px;background:var(--soft);color:var(--ink);font-weight:600}
+.days input:checked+span{background:var(--acc);color:var(--on)}.days input:focus-visible+span{outline:3px solid var(--acc)}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px}.chk input{width:22px;min-height:22px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.acts button{flex:1}
+#qr{display:flex;justify-content:center;margin:12px 0}#qr img,#qr svg{width:200px;height:200px;background:#fff;padding:8px;border-radius:8px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:4px;background:var(--card);border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav a{flex:1;max-width:150px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border-radius:12px;color:var(--mute);text-decoration:none;font-size:13px;font-weight:600}
+nav a[aria-current=page]{color:var(--acc);background:var(--soft)}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style></head>
+<body>
+<main>
+<!-- Pas encore d'accès sur cet appareil -->
+<div id="vWelcome" hidden>
+  <h1 style="margin-bottom:16px">Garage</h1>
+  <section>
+    <h2>Ouvre ton lien d'invitation</h2>
+    <p class="mute">Cette appli ouvre le garage à distance. Pour l'utiliser, il te faut le lien d'invitation envoyé par l'administrateur. Ouvre-le sur ce téléphone, ou colle-le ici.</p>
+    <label for="paste">Lien d'invitation</label>
+    <textarea id="paste" placeholder="https://…#j=…" spellcheck="false"></textarea>
+    <button class="main" style="margin-top:12px;width:100%" onclick="usePasted()">Utiliser ce lien</button>
+    <div class="msg" id="wmsg" role="status"></div>
+  </section>
+</div>
+
+<div id="vApp" hidden>
+  <div class="top"><h1 id="hello">Garage</h1><div class="net" role="status"><span class="dot" id="dot"></span><span id="netT">Connexion…</span></div></div>
+
+  <div id="pPorte">
+    <section class="lock" id="lock">
+      <svg class="cyl" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="60" cy="60" r="38" fill="currentColor" opacity=".14"/><g class="slot"><rect x="55" y="28" width="10" height="64" rx="5" fill="currentColor"/></g></svg>
+      <div id="st">…</div>
+      <p class="mute" id="stSub">En attente de la serrure</p>
+      <div class="two"><button class="main" id="bU" onclick="act('unlock')" disabled>Ouvrir</button><button id="bL" onclick="act('lock')" disabled>Fermer</button></div>
+      <div class="msg" id="amsg" role="status" aria-live="polite"></div>
+    </section>
+    <section class="alert" id="refused" hidden><b>Doigt refusé</b><p class="mute" id="refusedT"></p></section>
+    <section id="lastS" hidden><h2>Dernière entrée</h2><p id="lastN" style="font-size:22px;font-weight:700"></p><p class="mute" id="lastT"></p></section>
+    <section><h2>Mon accès</h2><p id="myRules" class="mute"></p></section>
+  </div>
+
+  <div id="pHist" hidden>
+    <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Historique</h2><button onclick="loadEvents()">Actualiser</button></div><ul id="ev"></ul></section>
+  </div>
+
+  <div id="pContacts" hidden>
+    <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Contacts</h2><button class="main" onclick="editContact(null)">Ajouter</button></div>
+      <p class="mute">Personnes qui peuvent ouvrir avec cette appli, même sans empreinte.</p><ul id="cl"></ul><div class="msg" id="clmsg" role="status"></div></section>
+  </div>
+
+  <div id="pEdit" hidden>
+    <section>
+      <h2 id="eTitle">Nouveau contact</h2>
+      <label for="eName">Prénom</label><input id="eName" maxlength="32" autocomplete="off">
+      <label for="eRole">Rôle</label>
+      <select id="eRole"><option value="0">Invité : ouvrir et fermer</option><option value="1">Famille : en plus, voir l'historique</option><option value="2">Administrateur : en plus, gérer les contacts</option></select>
+      <div id="eRulesBox">
+        <label>Jours autorisés</label>
+        <div class="days" id="eDays"></div>
+        <label class="chk" style="margin-top:14px"><input type="checkbox" id="eAllDay" onchange="$('eHours').hidden=this.checked"> Toute la journée</label>
+        <div class="row" id="eHours" hidden><div><label for="eFrom">De</label><input type="time" id="eFrom" value="08:00"></div><div><label for="eTo">À</label><input type="time" id="eTo" value="20:00"></div></div>
+        <div class="row"><div><label for="eVF">Début (facultatif)</label><input type="date" id="eVF"></div><div><label for="eVU">Fin, incluse (facultatif)</label><input type="date" id="eVU"></div></div>
+      </div>
+      <p class="mute" id="eAdminNote" hidden>Un administrateur peut ouvrir à toute heure.</p>
+      <label class="chk" style="margin-top:14px" id="eEnBox"><input type="checkbox" id="eEnabled" checked> Accès actif</label>
+      <div class="acts"><button onclick="show('pContacts')">Annuler</button><button class="main" id="eSave" onclick="saveContact()">Enregistrer</button></div>
+      <div class="acts" id="eMore"><button onclick="relink()">Nouveau lien</button><button class="text" onclick="delContact()">Supprimer</button></div>
+      <div class="msg" id="emsg" role="status"></div>
+    </section>
+  </div>
+
+  <div id="pInvite" hidden>
+    <section>
+      <h2>Invitation de <span id="iName"></span></h2>
+      <p class="mute">Envoie ce lien à cette personne seulement : il contient sa clé personnelle. Elle l'ouvre sur son téléphone, puis « Ajouter à l'écran d'accueil ».</p>
+      <div id="qr" aria-label="QR code du lien d'invitation"></div>
+      <textarea id="iLink" readonly></textarea>
+      <div class="acts"><button class="main" id="iShare" onclick="shareLink()">Partager</button><button onclick="copyLink()">Copier</button></div>
+      <div class="acts"><button onclick="show('pContacts')">Terminé</button></div>
+      <div class="msg" id="imsg" role="status"></div>
+    </section>
+  </div>
+
+  <div id="pMe" hidden>
+    <section><h2>Cet appareil</h2><p id="meInfo" class="mute"></p>
+      <div class="acts"><button class="text" onclick="forget()">Retirer l'accès de cet appareil</button></div></section>
+  </div>
+</div>
+</main>
+<nav id="nav" hidden aria-label="Pages">
+  <a href="#" data-p="pPorte"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Porte</a>
+  <a href="#" data-p="pHist" id="nHist" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Historique</a>
+  <a href="#" data-p="pContacts" id="nContacts" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3 6"/></svg>Contacts</a>
+  <a href="#" data-p="pMe"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2L10 21h4l.6-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Appareil</a>
+</nav>
+<script src="mqtt.min.js"></script>
+<script src="qrcode.js"></script>
+<script src="crypto.js"></script>
+<script src="app.js"></script>
+</body></html>

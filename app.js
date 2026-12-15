@@ -1,0 +1,323 @@
+// Appli Garage : ouverture à distance et gestion des contacts.
+// Tout passe par le serveur MQTT ; chaque commande est signée avec la clé de ce contact.
+'use strict';
+const APP_VERSION = '1.0.0';
+const C = window.GarageCrypto;
+const $ = id => document.getElementById(id);
+const STORE = 'garage.acces';
+const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+const ROLES = ['Invité', 'Famille', 'Administrateur'];
+
+let acc = null, key = null, client = null, online = null, brokerOk = false, state = null, removed = false;
+let pending = new Map(), editing = null, lastInvite = '';
+
+function say(id, t, kind) { $(id).textContent = t || ''; $(id).className = 'msg' + (kind ? ' ' + kind : ''); }
+
+// ---------- Lien d'invitation ----------
+function parseInvite(text) {
+  const m = String(text).match(/#j=([A-Za-z0-9_-]+)/);
+  if (!m) throw new Error("Ce n'est pas un lien d'invitation du garage.");
+  const j = JSON.parse(C.dec.decode(C.unb64url(m[1])));
+  if (j.v !== 1 || !j.w || !j.g || !j.c || !/^[0-9a-f]{32}$/.test(j.k)) throw new Error('Lien incomplet ou abîmé.');
+  return j;
+}
+function inviteLink(j) {
+  return location.origin + location.pathname + '#j=' + C.b64url(C.enc.encode(JSON.stringify(j)));
+}
+function usePasted() {
+  try { const j = parseInvite($('paste').value.trim()); localStorage.setItem(STORE, JSON.stringify(j)); start(j); }
+  catch (e) { say('wmsg', e.message, 'err'); }
+}
+
+// ---------- Connexion MQTT ----------
+const topic = s => 'garage/' + acc.g + '/' + s;
+
+async function start(j) {
+  acc = j;
+  key = await C.hmacKey(C.unhex(acc.k));
+  $('vWelcome').hidden = true; $('vApp').hidden = false; $('nav').hidden = false;
+  $('hello').textContent = 'Bonjour ' + acc.n;
+  $('meInfo').textContent = acc.n + ' · ' + ROLES[acc.r || 0] + ' · appli ' + APP_VERSION;
+  setRole(acc.r || 0);
+  show('pPorte');
+  if (client) client.end(true);
+  client = mqtt.connect(acc.w, {
+    username: acc.u, password: acc.p, clean: true, reconnectPeriod: 3000, connectTimeout: 10000,
+    clientId: 'app-' + acc.c + '-' + C.hex(crypto.getRandomValues(new Uint8Array(4))),
+  });
+  client.on('connect', () => {
+    brokerOk = true; drawNet();
+    client.subscribe([topic('st'), topic('s/' + acc.c), topic('r/' + acc.c)], { qos: 1 });
+  });
+  client.on('close', () => { brokerOk = false; drawNet(); });
+  client.on('offline', () => { brokerOk = false; drawNet(); });
+  client.on('error', e => { brokerOk = false; drawNet(/not authorized|bad user/i.test(e.message) ? 'Identifiant du serveur refusé' : null); });
+  client.on('message', onMessage);
+}
+
+async function onMessage(t, payload) {
+  const text = new TextDecoder().decode(payload);
+  if (t === topic('st')) {
+    try { online = !!JSON.parse(text).on; } catch (e) { online = null; }
+    return drawNet(), drawState();
+  }
+  if (t === topic('s/' + acc.c)) {
+    if (!text) { removed = true; return drawState(); }
+    const plain = await C.open(key, text);
+    if (!plain) { removed = true; return drawState(); }  // clé changée par l'administrateur
+    removed = false; state = JSON.parse(plain);
+    if (state.me) setRole(state.me.role);
+    return drawState();
+  }
+  if (t === topic('r/' + acc.c)) {
+    const plain = await C.open(key, text);
+    if (!plain) return;
+    const r = JSON.parse(plain), p = pending.get(r.n);
+    if (p) { pending.delete(r.n); clearTimeout(p.timer); r.ok ? p.resolve(r) : p.reject(new Error(r.error || 'Refusé')); }
+  }
+}
+
+async function send(action, args = [], prep) {
+  if (!client || !client.connected) throw new Error("Pas de connexion Internet au serveur.");
+  if (online === false) throw new Error('La serrure est hors ligne (courant ou Wi-Fi coupé ?).');
+  const nonce = C.hex(crypto.getRandomValues(new Uint8Array(8)));
+  if (prep) args = await prep(nonce, args);
+  const { msg } = await C.command(key, acc.c, action, args, Math.floor(Date.now() / 1000), nonce);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(nonce); reject(new Error("La serrure n'a pas répondu. Ton accès a peut-être été changé.")); }, 9000);
+    pending.set(nonce, { resolve, reject, timer });
+    client.publish(topic('cmd'), msg, { qos: 1 });
+  });
+}
+
+// ---------- Affichage ----------
+function drawNet(err) {
+  const ok = brokerOk && online === true;
+  $('dot').className = 'dot' + (ok ? ' ok' : brokerOk && online === false ? ' bad' : '');
+  $('netT').textContent = err || (!brokerOk ? 'Connexion…' : online === false ? 'Serrure hors ligne' : online ? 'En ligne' : 'Recherche de la serrure…');
+  drawButtons();
+}
+
+function setRole(r) {
+  $('nHist').hidden = r < 1; $('nContacts').hidden = r < 2;
+}
+
+function drawButtons() {
+  const can = brokerOk && online && state && !state.moving && state.me && state.me.allowed && !removed;
+  $('bU').disabled = $('bL').disabled = !can;
+}
+
+function when(epoch) {
+  if (!epoch) return '';
+  const d = new Date(epoch * 1000), n = new Date(), y = new Date(n - 864e5);
+  const h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return (d.toDateString() === n.toDateString() ? "aujourd'hui" : d.toDateString() === y.toDateString() ? 'hier' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) + ' ' + h;
+}
+const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + 'h' + String(m % 60).padStart(2, '0');
+const dateFr = e => new Date(e * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+function rulesText(c) {
+  if (c.role === 2) return 'Administrateur : à toute heure.';
+  const parts = [];
+  parts.push(c.days === 127 ? 'Tous les jours' : DAYS.filter((_, i) => c.days & (1 << i)).join(', '));
+  parts.push(c.from === c.to ? 'toute la journée' : 'de ' + hm(c.from) + ' à ' + hm(c.to));
+  let s = parts.join(', ');
+  if (c.vfrom) s += ', à partir du ' + dateFr(c.vfrom);
+  if (c.vuntil) s += ", jusqu'au " + dateFr(c.vuntil - 1);
+  return s + '.';
+}
+
+function drawState() {
+  const L = $('lock');
+  if (removed) {
+    $('st').textContent = 'Accès retiré';
+    $('stSub').textContent = "L'administrateur a retiré ou changé ton accès. Demande-lui un nouveau lien.";
+    L.classList.remove('open'); drawButtons(); return;
+  }
+  if (!state) { drawButtons(); return; }
+  const target = state.moving ? state.target : state.locked;
+  L.classList.toggle('open', !target);
+  $('st').textContent = state.moving ? (state.target ? 'Fermeture…' : 'Ouverture…') : state.locked ? 'Fermé' : 'Ouvert';
+  $('stSub').textContent = online === false ? 'Dernier état connu, serrure hors ligne' : 'Mis à jour ' + when(state.t);
+  const me = state.me;
+  $('myRules').textContent = (me.allowed ? '' : 'Pas maintenant : ' + (me.why || 'non autorisé') + '. ') + rulesText(me);
+  if (state.last) {
+    $('lastS').hidden = false;
+    $('lastN').textContent = state.last.name || 'Entrée sans prénom';
+    $('lastT').textContent = when(state.last.time) + ', ' + (SRC[state.last.source] || '');
+  } else $('lastS').hidden = true;
+  const e = state.ev && state.ev[state.ev.length - 1];
+  const fresh = e && (e.type === 'unknown' || e.type === 'lockout') && e.time && Date.now() / 1000 - e.time < 600;
+  $('refused').hidden = !fresh;
+  if (fresh) $('refusedT').textContent = (e.type === 'lockout' ? 'Trop d\'essais, capteur bloqué 30 s. ' : 'Quelqu\'un a essayé un doigt inconnu. ') + when(e.time) + '. Tu peux ouvrir à distance si tu le connais.';
+  drawButtons();
+}
+
+async function act(a) {
+  say('amsg', a === 'unlock' ? 'Ouverture demandée…' : 'Fermeture demandée…');
+  $('bU').disabled = $('bL').disabled = true;
+  try { await send(a); say('amsg', a === 'unlock' ? 'Ouvert.' : 'Fermé.', 'good'); setTimeout(() => say('amsg', ''), 4000); }
+  catch (e) { say('amsg', e.message, 'err'); }
+  drawButtons();
+}
+
+// ---------- Historique ----------
+const SRC = { finger: 'par empreinte', app: 'depuis la page', remote: 'à distance', system: '' };
+const LBL = { unlock: 'Ouverture', lock: 'Fermeture', unknown: 'Doigt refusé', lockout: 'Capteur bloqué', enrolled: 'Empreinte ajoutée', deleted: 'Empreinte supprimée', boot: 'Démarrage de la serrure' };
+async function loadEvents() {
+  try {
+    const r = await send('events', [0]);
+    const ul = $('ev'); ul.replaceChildren();
+    const list = r.events.slice().reverse();
+    if (!list.length) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = 'Aucun événement'; ul.append(li); }
+    for (const e of list) {
+      const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), m = document.createElement('span'), t = document.createElement('time');
+      const who = (e.type === 'unlock' || e.type === 'lock') && e.name;
+      b.textContent = who || LBL[e.type] || e.type;
+      m.className = 'mute'; m.textContent = who ? LBL[e.type] + ' ' + SRC[e.source] : (e.type === 'enrolled' || e.type === 'deleted') ? e.name : SRC[e.source] || '';
+      if (e.type === 'unknown' || e.type === 'lockout') li.className = 'bad';
+      t.textContent = when(e.time); d.append(b, m); li.append(d, t); ul.append(li);
+    }
+  } catch (e) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = e.message; $('ev').replaceChildren(li); }
+}
+
+// ---------- Contacts (administrateurs) ----------
+let contacts = [];
+async function loadContacts() {
+  say('clmsg', '');
+  try {
+    contacts = (await send('contacts')).contacts;
+    const ul = $('cl'); ul.replaceChildren();
+    for (const c of contacts) {
+      const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), m = document.createElement('span'), t = document.createElement('time');
+      li.className = 'c'; li.tabIndex = 0; li.onclick = li.onkeydown = ev => { if (!ev.key || ev.key === 'Enter') editContact(c); };
+      b.textContent = c.name + (c.id === acc.c ? ' (toi)' : '');
+      m.className = 'mute'; m.textContent = ROLES[c.role] + (c.enabled ? '' : ' · suspendu') + (c.allowed ? '' : ' · ' + (c.why || ''));
+      t.textContent = c.lastUse ? when(c.lastUse) : 'jamais';
+      d.append(b, m); li.append(d, t); ul.append(li);
+    }
+  } catch (e) { say('clmsg', e.message, 'err'); }
+}
+
+function buildDays(mask) {
+  const box = $('eDays'); box.replaceChildren();
+  DAYS.forEach((n, i) => {
+    const l = document.createElement('label'), x = document.createElement('input'), s = document.createElement('span');
+    x.type = 'checkbox'; x.value = i; x.checked = !!(mask & (1 << i)); s.textContent = n; l.append(x, s); box.append(l);
+  });
+}
+const toTime = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const fromTime = v => { const [h, m] = (v || '0:0').split(':').map(Number); return h * 60 + m; };
+const toDate = e => { if (!e) return ''; const d = new Date(e * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const fromDate = (v, plusDay) => { if (!v) return 0; const [y, m, d] = v.split('-').map(Number); return Math.floor(new Date(y, m - 1, d + (plusDay ? 1 : 0)).getTime() / 1000); };
+
+function editContact(c) {
+  editing = c;
+  $('eTitle').textContent = c ? c.name : 'Nouveau contact';
+  $('eName').value = c ? c.name : '';
+  $('eRole').value = c ? c.role : 0;
+  buildDays(c ? c.days : 127);
+  const allDay = !c || c.from === c.to;
+  $('eAllDay').checked = allDay; $('eHours').hidden = allDay;
+  $('eFrom').value = c && !allDay ? toTime(c.from) : '08:00';
+  $('eTo').value = c && !allDay ? toTime(c.to) : '20:00';
+  $('eVF').value = c ? toDate(c.vfrom) : '';
+  $('eVU').value = c && c.vuntil ? toDate(c.vuntil - 86400) : '';
+  $('eEnabled').checked = c ? c.enabled : true;
+  $('eEnBox').hidden = !c; $('eMore').hidden = !c;
+  $('eSave').textContent = c ? 'Enregistrer' : 'Créer et obtenir le lien';
+  roleChanged(); say('emsg', ''); show('pEdit');
+}
+function roleChanged() { const admin = $('eRole').value === '2'; $('eRulesBox').hidden = admin; $('eAdminNote').hidden = !admin; }
+
+function readForm() {
+  const days = [...$('eDays').querySelectorAll('input')].reduce((m, x) => x.checked ? m | (1 << x.value) : m, 0);
+  const allDay = $('eAllDay').checked;
+  return {
+    name: $('eName').value.trim(), role: +$('eRole').value, days,
+    from: allDay ? 0 : fromTime($('eFrom').value), to: allDay ? 0 : fromTime($('eTo').value),
+    vfrom: fromDate($('eVF').value), vuntil: fromDate($('eVU').value, true), enabled: $('eEnabled').checked,
+  };
+}
+
+async function saveContact() {
+  const f = readForm();
+  if (!f.name) return say('emsg', 'Indique un prénom.', 'err');
+  if (f.role !== 2 && !f.days) return say('emsg', 'Choisis au moins un jour.', 'err');
+  if (f.role !== 2 && !$('eAllDay').checked && f.from === f.to) return say('emsg', "Les heures de début et de fin doivent être différentes.", 'err');
+  const rules = [f.name, f.role, f.role === 2 ? 127 : f.days, f.from, f.to, f.vfrom, f.vuntil];
+  $('eSave').disabled = true; say('emsg', 'Envoi à la serrure…');
+  try {
+    if (editing) {
+      await send('edit', [editing.id, ...rules, f.enabled ? 1 : 0]);
+      show('pContacts');
+    } else {
+      const newKey = crypto.getRandomValues(new Uint8Array(16));
+      const r = await send('add', rules, async (nonce, a) => [...a, await C.maskKey(key, nonce, newKey)]);
+      showInvite({ v: 1, w: acc.w, u: acc.u, p: acc.p, g: acc.g, c: r.id, k: C.hex(newKey), n: f.name, r: f.role });
+    }
+  } catch (e) { say('emsg', e.message, 'err'); }
+  $('eSave').disabled = false;
+}
+
+async function relink() {
+  const c = editing;
+  if (!confirm('Créer un nouveau lien pour ' + c.name + ' ? Son ancien lien et son appli actuelle ne marcheront plus.')) return;
+  try {
+    const newKey = crypto.getRandomValues(new Uint8Array(16));
+    await send('rekey', [c.id], async (nonce, a) => [...a, await C.maskKey(key, nonce, newKey)]);
+    const j = { v: 1, w: acc.w, u: acc.u, p: acc.p, g: acc.g, c: c.id, k: C.hex(newKey), n: c.name, r: c.role };
+    if (c.id === acc.c) { localStorage.setItem(STORE, JSON.stringify(j)); await start(j); }
+    showInvite(j);
+  } catch (e) { say('emsg', e.message, 'err'); }
+}
+
+async function delContact() {
+  const c = editing;
+  if (!confirm('Supprimer ' + c.name + ' ? Son appli ne pourra plus ouvrir le garage.')) return;
+  try { await send('del', [c.id]); show('pContacts'); } catch (e) { say('emsg', e.message, 'err'); }
+}
+
+function showInvite(j) {
+  lastInvite = inviteLink(j);
+  $('iName').textContent = j.n; $('iLink').value = lastInvite; say('imsg', '');
+  try { const q = qrcode(0, 'L'); q.addData(lastInvite); q.make(); $('qr').innerHTML = q.createSvgTag(4, 8); } catch (e) { $('qr').textContent = ''; }
+  $('iShare').hidden = !navigator.share;
+  show('pInvite');
+}
+async function shareLink() { try { await navigator.share({ title: 'Accès au garage', text: 'Ton accès au garage (ouvre le lien sur ton téléphone) :', url: lastInvite }); } catch (e) {} }
+async function copyLink() {
+  try { await navigator.clipboard.writeText(lastInvite); say('imsg', 'Lien copié.', 'good'); }
+  catch (e) { $('iLink').select(); document.execCommand('copy'); say('imsg', 'Lien copié.', 'good'); }
+}
+
+function forget() {
+  if (!confirm("Retirer l'accès de cet appareil ? Il faudra rouvrir le lien d'invitation.")) return;
+  localStorage.removeItem(STORE); if (client) client.end(true);
+  location.replace(location.pathname);
+}
+
+// ---------- Navigation ----------
+function show(p) {
+  for (const id of ['pPorte', 'pHist', 'pContacts', 'pEdit', 'pInvite', 'pMe']) $(id).hidden = id !== p;
+  const tab = p === 'pEdit' || p === 'pInvite' ? 'pContacts' : p;
+  document.querySelectorAll('nav a').forEach(a => a.dataset.p === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  if (p === 'pHist') loadEvents();
+  if (p === 'pContacts') loadContacts();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav a').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); show(a.dataset.p); }));
+$('eRole').addEventListener('change', roleChanged);
+setInterval(() => { if (state) drawState(); }, 30000);
+
+// ---------- Démarrage ----------
+(function boot() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  let j = null;
+  if (location.hash.startsWith('#j=')) {
+    try { j = parseInvite(location.hash); localStorage.setItem(STORE, JSON.stringify(j)); }
+    catch (e) { say('wmsg', e.message, 'err'); }
+  }
+  if (!j) try { j = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
+  if (j) start(j); else $('vWelcome').hidden = false;
+})();
