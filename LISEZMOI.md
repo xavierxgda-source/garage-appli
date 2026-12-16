@@ -3,7 +3,7 @@
 Appli web installable sur téléphone (Android et iPhone) et utilisable sur PC.
 Elle parle à la serrure via le serveur MQTT HiveMQ ; aucun port n'est ouvert sur la box.
 
-Version de l'appli : 1.0.0 (pour la serrure 1.8.0 ou plus).
+Version de l'appli : 1.0.1 (pour la serrure 1.8.0 ou plus ; 1.9.1 conseillée).
 
 ## Fichiers
 | Fichier | Rôle |

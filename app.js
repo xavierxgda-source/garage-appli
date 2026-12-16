@@ -1,7 +1,7 @@
 // Appli Garage : ouverture à distance et gestion des contacts.
 // Tout passe par le serveur MQTT ; chaque commande est signée avec la clé de ce contact.
 'use strict';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const C = window.GarageCrypto;
 const $ = id => document.getElementById(id);
 const STORE = 'garage.acces';
@@ -9,7 +9,7 @@ const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 const ROLES = ['Invité', 'Famille', 'Administrateur'];
 
 let acc = null, key = null, client = null, online = null, brokerOk = false, state = null, removed = false;
-let pending = new Map(), editing = null, lastInvite = '';
+let pending = new Map(), editing = null, lastInvite = '', lastStateT = 0, checking = false;
 
 function say(id, t, kind) { $(id).textContent = t || ''; $(id).className = 'msg' + (kind ? ' ' + kind : ''); }
 
@@ -35,6 +35,7 @@ const topic = s => 'garage/' + acc.g + '/' + s;
 async function start(j) {
   acc = j;
   key = await C.hmacKey(C.unhex(acc.k));
+  state = null; removed = false; lastStateT = 0;
   $('vWelcome').hidden = true; $('vApp').hidden = false; $('nav').hidden = false;
   $('hello').textContent = 'Bonjour ' + acc.n;
   $('meInfo').textContent = acc.n + ' · ' + ROLES[acc.r || 0] + ' · appli ' + APP_VERSION;
@@ -43,6 +44,7 @@ async function start(j) {
   if (client) client.end(true);
   client = mqtt.connect(acc.w, {
     username: acc.u, password: acc.p, clean: true, reconnectPeriod: 3000, connectTimeout: 10000,
+    queueQoSZero: false,  // 1.0.1 : une commande n'est jamais mise de côté puis renvoyée plus tard
     clientId: 'app-' + acc.c + '-' + C.hex(crypto.getRandomValues(new Uint8Array(4))),
   });
   client.on('connect', () => {
@@ -62,17 +64,19 @@ async function onMessage(t, payload) {
     return drawNet(), drawState();
   }
   if (t === topic('s/' + acc.c)) {
-    if (!text) { removed = true; return drawState(); }
+    if (!text) { removed = true; return drawState(); }  // contact supprimé
     const plain = await C.open(key, text);
-    if (!plain) { removed = true; return drawState(); }  // clé changée par l'administrateur
-    removed = false; state = JSON.parse(plain);
-    if (state.me) setRole(state.me.role);
-    return drawState();
+    let s = null;
+    try { s = plain && JSON.parse(plain); } catch (e) {}
+    // Illisible : clé changée par l'administrateur, ou message abîmé. On demande à la serrure.
+    if (!s) return checkAccess();
+    return useState(s);
   }
   if (t === topic('r/' + acc.c)) {
     const plain = await C.open(key, text);
     if (!plain) return;
-    const r = JSON.parse(plain), p = pending.get(r.n);
+    let r; try { r = JSON.parse(plain); } catch (e) { return; }
+    const p = pending.get(r.n);
     if (p) { pending.delete(r.n); clearTimeout(p.timer); r.ok ? p.resolve(r) : p.reject(new Error(r.error || 'Refusé')); }
   }
 }
@@ -86,8 +90,28 @@ async function send(action, args = [], prep) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { pending.delete(nonce); reject(new Error("La serrure n'a pas répondu. Ton accès a peut-être été changé.")); }, 9000);
     pending.set(nonce, { resolve, reject, timer });
-    client.publish(topic('cmd'), msg, { qos: 1 });
+    // QoS 0 : si la serrure ne répond pas à temps, la commande n'est pas renvoyée plus tard
+    client.publish(topic('cmd'), msg, { qos: 0 });
   });
+}
+
+// État reçu : on ignore un état plus ancien que celui déjà affiché (1.0.1)
+function useState(s) {
+  if (s.t && s.t < lastStateT) return;
+  if (s.t) lastStateT = s.t;
+  removed = false; state = s;
+  if (state.me) setRole(state.me.role);
+  drawState();
+}
+
+// Message d'état illisible : si la serrure répond encore à notre clé, l'accès est intact.
+// Elle ne répond pas du tout à une clé retirée ou changée.
+async function checkAccess() {
+  if (checking) return;
+  checking = true;
+  try { const r = await send('state'); if (r.state) useState(r.state); }
+  catch (e) { if (/pas répondu/.test(e.message)) { removed = true; drawState(); } }
+  checking = false;
 }
 
 // ---------- Affichage ----------
@@ -156,7 +180,7 @@ function drawState() {
 async function act(a) {
   say('amsg', a === 'unlock' ? 'Ouverture demandée…' : 'Fermeture demandée…');
   $('bU').disabled = $('bL').disabled = true;
-  try { await send(a); say('amsg', a === 'unlock' ? 'Ouvert.' : 'Fermé.', 'good'); setTimeout(() => say('amsg', ''), 4000); }
+  try { await send(a); say('amsg', a === 'unlock' ? 'Ouverture lancée.' : 'Fermeture lancée.', 'good'); setTimeout(() => say('amsg', ''), 4000); }
   catch (e) { say('amsg', e.message, 'err'); }
   drawButtons();
 }
@@ -222,7 +246,7 @@ function editContact(c) {
   $('eFrom').value = c && !allDay ? toTime(c.from) : '08:00';
   $('eTo').value = c && !allDay ? toTime(c.to) : '20:00';
   $('eVF').value = c ? toDate(c.vfrom) : '';
-  $('eVU').value = c && c.vuntil ? toDate(c.vuntil - 86400) : '';
+  $('eVU').value = c && c.vuntil ? toDate(c.vuntil - 1) : '';  // - 1 s : juste avant minuit, même un jour de changement d'heure
   $('eEnabled').checked = c ? c.enabled : true;
   $('eEnBox').hidden = !c; $('eMore').hidden = !c;
   $('eSave').textContent = c ? 'Enregistrer' : 'Créer et obtenir le lien';
@@ -315,8 +339,16 @@ setInterval(() => { if (state) drawState(); }, 30000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   let j = null;
   if (location.hash.startsWith('#j=')) {
-    try { j = parseInvite(location.hash); localStorage.setItem(STORE, JSON.stringify(j)); }
+    try {
+      j = parseInvite(location.hash);
+      let old = null; try { old = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
+      // Un ancien lien (favori, icône) ne remplace pas en silence l'accès enregistré
+      if (old && old.k !== j.k && !confirm("Remplacer l'accès enregistré sur cet appareil par celui de ce lien ?")) j = null;
+      if (j) localStorage.setItem(STORE, JSON.stringify(j));
+    }
     catch (e) { say('wmsg', e.message, 'err'); }
+    // Le lien contient la clé : on le retire de l'adresse (historique, icône d'accueil)
+    history.replaceState(null, '', location.pathname + location.search);
   }
   if (!j) try { j = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
   if (j) start(j); else $('vWelcome').hidden = false;
