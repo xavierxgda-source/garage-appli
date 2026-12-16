@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10191a">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Accueil vocal du garage</title>
+<style>
+:root{color-scheme:dark;--bg:#10191a;--card:#192527;--ink:#e8f0f0;--mute:#9bb0b2;--line:#2b3b3d;--soft:#243436;--acc:#6cc5cd;--on:#0b1a1c;--bad:#ff9a90;--ok:#7fd49a;--warm:#f2a065}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:620px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 24px}
+[hidden]{display:none!important}
+h1{font-size:24px;letter-spacing:-.02em;margin:0}h2{font-size:17px;margin:0 0 8px}
+p{margin:4px 0 0}.mute{color:var(--mute);font-size:14px}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:0;border-radius:12px;min-height:48px;padding:10px 16px;background:var(--soft);font-weight:600;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}button.main{background:var(--acc);color:var(--on)}
+button.text{background:none;color:var(--bad);padding:8px 6px;min-height:40px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 10px}
+textarea{min-height:80px;font-size:14px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px}.chk input{width:22px;min-height:22px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.net{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.acts button{flex:1}
+.msg{margin-top:12px;min-height:1.4em;font-size:15px}.msg.err{color:var(--bad)}.msg.good{color:var(--ok)}
+.stage{text-align:center;padding:34px 18px}
+.orb{width:132px;height:132px;margin:0 auto 18px;border-radius:50%;background:radial-gradient(circle at 40% 35%,var(--acc),#0b6670 70%);opacity:.35;transition:opacity .4s,transform .4s}
+.orb.listen{opacity:1;animation:pulse 1.6s ease-in-out infinite}
+.orb.speak{opacity:1;background:radial-gradient(circle at 40% 35%,var(--warm),#8a3d0c 70%);animation:pulse .9s ease-in-out infinite}
+.orb.think{opacity:.8;animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
+@media(prefers-reduced-motion:reduce){.orb{animation:none!important}}
+#who{font-size:32px;font-weight:700;letter-spacing:-.02em}
+#phase{font-size:18px;color:var(--mute);margin-top:6px;min-height:1.5em}
+#timer{font-variant-numeric:tabular-nums;color:var(--mute);margin-top:4px}
+#heard{min-height:1.5em;margin-top:14px;font-style:italic;color:var(--mute)}
+#log{max-height:40vh;overflow:auto;font-size:15px}
+#log p{margin:0 0 8px}#log b{color:var(--acc)}#log .c b{color:var(--warm)}
+</style></head>
+<body>
+<main>
+  <div class="top"><h1>Accueil vocal</h1><div class="net"><span class="dot" id="dot"></span><span id="netT">Hors ligne</span></div></div>
+
+  <!-- Réglages : une seule fois sur le téléphone du garage -->
+  <div id="vSetup" hidden>
+    <section>
+      <h2>1. Lien de la station</h2>
+      <p class="mute">Dans l'appli Garage (administrateur) : Contacts, « Station d'accueil vocal », puis ouvre le lien ici, sur le téléphone qui restera au garage.</p>
+      <textarea id="paste" placeholder="https://…/accueil.html#j=…" autocomplete="off" spellcheck="false"></textarea>
+      <p class="mute" id="accInfo"></p>
+    </section>
+    <section>
+      <h2>2. Clé de Claude</h2>
+      <p class="mute">Clé API créée sur console.anthropic.com (« API keys »). Elle reste sur ce téléphone et n'est envoyée qu'à Anthropic.</p>
+      <label for="apiKey">Clé API</label><input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+    </section>
+    <section>
+      <h2>3. Voix et conversation</h2>
+      <label for="voice">Voix française</label><select id="voice"></select>
+      <label for="rate">Vitesse de la voix</label><input id="rate" type="range" min="0.7" max="1.3" step="0.05" value="1">
+      <label for="maxMin">Durée maximale (minutes)</label><input id="maxMin" type="number" min="2" max="30" value="10">
+      <label class="chk" style="margin-top:14px"><input type="checkbox" id="tu" checked> Tutoyer les personnes</label>
+      <label class="chk"><input type="checkbox" id="srcFinger" checked> Accueillir après une empreinte</label>
+      <label class="chk"><input type="checkbox" id="srcRemote" checked> Accueillir après une ouverture à distance ou par la page</label>
+      <label for="extra">Ce que Claude doit savoir (facultatif)</label>
+      <textarea id="extra" maxlength="1500" placeholder="Ex. : Xavier aime l'électronique. Léa revient souvent du sport le mardi."></textarea>
+      <div class="acts"><button onclick="testVoice()">Tester la voix</button><button onclick="testMic()">Tester le micro</button></div>
+      <div class="msg" id="smsg" role="status"></div>
+    </section>
+    <div class="acts"><button class="main" onclick="saveAndStart()">Enregistrer et démarrer la station</button></div>
+  </div>
+
+  <!-- Station en marche -->
+  <div id="vRun" hidden>
+    <section class="stage">
+      <div class="orb" id="orb"></div>
+      <div id="who">En attente</div>
+      <div id="phase">La station attend une arrivée.</div>
+      <div id="timer"></div>
+      <div id="heard" aria-live="polite"></div>
+      <div class="acts"><button id="bEnd" onclick="endConversation('bouton')" hidden>Terminer la conversation</button><button id="bTry" onclick="tryNow()">Essayer sans ouvrir</button></div>
+    </section>
+    <section><h2>Dernière conversation</h2><div id="log" class="mute">Aucune pour l'instant.</div><p class="mute" id="cost"></p></section>
+    <div class="acts"><button onclick="openSetup()">Réglages</button></div>
+    <div class="msg" id="rmsg" role="status"></div>
+  </div>
+
+  <!-- Démarrage : un appui est nécessaire pour autoriser le son et le micro -->
+  <div id="vTap" hidden>
+    <section class="stage"><h2>Station prête</h2><p class="mute">Appuie une fois pour autoriser le son et le micro.</p>
+      <div class="acts"><button class="main" onclick="run()">Démarrer</button></div></section>
+  </div>
+  <p class="mute" id="ver"></p>
+</main>
+<script src="mqtt.min.js"></script>
+<script src="crypto.js"></script>
+<script src="anthropic.min.js"></script>
+<script src="accueil.js"></script>
+</body></html>

@@ -95,6 +95,9 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
   <div id="pContacts" hidden>
     <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Contacts</h2><button class="main" onclick="editContact(null)">Ajouter</button></div>
       <p class="mute">Personnes qui peuvent ouvrir avec cette appli, même sans empreinte.</p><ul id="cl"></ul><div class="msg" id="clmsg" role="status"></div></section>
+    <section><h2>Accueil vocal</h2>
+      <p class="mute">Un vieux téléphone fixé au garage dit bonjour par le prénom à chaque ouverture, puis discute avec la personne. Il voit les arrivées mais ne peut pas ouvrir.</p>
+      <div class="acts"><button onclick="addStation()">Créer le lien de la station</button></div><div class="msg" id="stmsg" role="status"></div></section>
   </div>
 
   <div id="pEdit" hidden>
@@ -121,7 +124,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
   <div id="pInvite" hidden>
     <section>
       <h2>Invitation de <span id="iName"></span></h2>
-      <p class="mute">Envoie ce lien à cette personne seulement : il contient sa clé personnelle. Elle l'ouvre sur son téléphone, puis « Ajouter à l'écran d'accueil ».</p>
+      <p class="mute" id="iHelp"></p>
       <div id="qr" aria-label="QR code du lien d'invitation"></div>
       <textarea id="iLink" readonly></textarea>
       <div class="acts"><button class="main" id="iShare" onclick="shareLink()">Partager</button><button onclick="copyLink()">Copier</button></div>

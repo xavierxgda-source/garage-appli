@@ -1,7 +1,7 @@
 // Appli Garage : ouverture à distance et gestion des contacts.
 // Tout passe par le serveur MQTT ; chaque commande est signée avec la clé de ce contact.
 'use strict';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const C = window.GarageCrypto;
 const $ = id => document.getElementById(id);
 const STORE = 'garage.acces';
@@ -21,8 +21,13 @@ function parseInvite(text) {
   if (j.v !== 1 || !j.w || !j.g || !j.c || !/^[0-9a-f]{32}$/.test(j.k)) throw new Error('Lien incomplet ou abîmé.');
   return j;
 }
-function inviteLink(j) {
-  return location.origin + location.pathname + '#j=' + C.b64url(C.enc.encode(JSON.stringify(j)));
+// Station d'accueil vocal : contact « Famille » expiré depuis 1970. Il reçoit les arrivées
+// (état chiffré avec l'historique) mais la serrure refuse toute ouverture venant de lui.
+const isStation = c => c.vuntil === 1;
+const STATION_RULES = name => [name, 1, 127, 0, 0, 0, 1];
+function inviteLink(j, station) {
+  const dir = location.pathname.replace(/[^/]*$/, '');
+  return location.origin + dir + (station ? 'accueil.html' : '') + '#j=' + C.b64url(C.enc.encode(JSON.stringify(j)));
 }
 function usePasted() {
   try { const j = parseInvite($('paste').value.trim()); localStorage.setItem(STORE, JSON.stringify(j)); start(j); }
@@ -192,7 +197,7 @@ async function loadContacts() {
       const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), m = document.createElement('span'), t = document.createElement('time');
       li.className = 'c'; li.tabIndex = 0; li.onclick = li.onkeydown = ev => { if (!ev.key || ev.key === 'Enter') editContact(c); };
       b.textContent = c.name + (c.id === acc.c ? ' (toi)' : '');
-      m.className = 'mute'; m.textContent = ROLES[c.role] + (c.enabled ? '' : ' · suspendu') + (c.allowed ? '' : ' · ' + (c.why || ''));
+      m.className = 'mute'; m.textContent = isStation(c) ? "Station d'accueil vocal (écoute seulement)" + (c.enabled ? '' : ' · suspendue') : ROLES[c.role] + (c.enabled ? '' : ' · suspendu') + (c.allowed ? '' : ' · ' + (c.why || ''));
       t.textContent = c.lastUse ? when(c.lastUse) : 'jamais';
       d.append(b, m); li.append(d, t); ul.append(li);
     }
@@ -228,7 +233,10 @@ function editContact(c) {
   $('eSave').textContent = c ? 'Enregistrer' : 'Créer et obtenir le lien';
   roleChanged(); say('emsg', ''); show('pEdit');
 }
-function roleChanged() { const admin = $('eRole').value === '2'; $('eRulesBox').hidden = admin; $('eAdminNote').hidden = !admin; }
+function roleChanged() {
+  const st = editing && isStation(editing), admin = $('eRole').value === '2';
+  $('eRole').disabled = st; $('eRulesBox').hidden = admin || st; $('eAdminNote').hidden = !admin || st;
+}
 
 function readForm() {
   const days = [...$('eDays').querySelectorAll('input')].reduce((m, x) => x.checked ? m | (1 << x.value) : m, 0);
@@ -245,7 +253,7 @@ async function saveContact() {
   if (!f.name) return say('emsg', 'Indique un prénom.', 'err');
   if (f.role !== 2 && !f.days) return say('emsg', 'Choisis au moins un jour.', 'err');
   if (f.role !== 2 && !$('eAllDay').checked && f.from === f.to) return say('emsg', "Les heures de début et de fin doivent être différentes.", 'err');
-  const rules = [f.name, f.role, f.role === 2 ? 127 : f.days, f.from, f.to, f.vfrom, f.vuntil];
+  const rules = editing && isStation(editing) ? STATION_RULES(f.name) : [f.name, f.role, f.role === 2 ? 127 : f.days, f.from, f.to, f.vfrom, f.vuntil];
   $('eSave').disabled = true; say('emsg', 'Envoi à la serrure…');
   try {
     if (editing) {
@@ -268,7 +276,7 @@ async function relink() {
     await send('rekey', [c.id], async (nonce, a) => [...a, await C.maskKey(key, nonce, newKey)]);
     const j = { v: 1, w: acc.w, u: acc.u, p: acc.p, g: acc.g, c: c.id, k: C.hex(newKey), n: c.name, r: c.role };
     if (c.id === acc.c) { localStorage.setItem(STORE, JSON.stringify(j)); await start(j); }
-    showInvite(j);
+    showInvite(j, isStation(c));
   } catch (e) { say('emsg', e.message, 'err'); }
 }
 
@@ -278,9 +286,21 @@ async function delContact() {
   try { await send('del', [c.id]); show('pContacts'); } catch (e) { say('emsg', e.message, 'err'); }
 }
 
-function showInvite(j) {
-  lastInvite = inviteLink(j);
+async function addStation() {
+  say('stmsg', 'Envoi à la serrure…');
+  try {
+    const newKey = crypto.getRandomValues(new Uint8Array(16));
+    const r = await send('add', STATION_RULES('Accueil vocal'), async (nonce, a) => [...a, await C.maskKey(key, nonce, newKey)]);
+    say('stmsg', '');
+    showInvite({ v: 1, w: acc.w, u: acc.u, p: acc.p, g: acc.g, c: r.id, k: C.hex(newKey), n: 'Accueil vocal', r: 1 }, true);
+  } catch (e) { say('stmsg', e.message, 'err'); }
+}
+
+function showInvite(j, station) {
+  lastInvite = inviteLink(j, station);
   $('iName').textContent = j.n; $('iLink').value = lastInvite; say('imsg', '');
+  $('iHelp').textContent = station ? "Ouvre ce lien sur le téléphone qui restera au garage (Chrome sur Android). Il contient la clé de la station : ne le partage pas."
+    : "Envoie ce lien à cette personne seulement : il contient sa clé personnelle. Elle l'ouvre sur son téléphone, puis « Ajouter à l'écran d'accueil ».";
   try { const q = qrcode(0, 'L'); q.addData(lastInvite); q.make(); $('qr').innerHTML = q.createSvgTag(4, 8); } catch (e) { $('qr').textContent = ''; }
   $('iShare').hidden = !navigator.share;
   show('pInvite');
