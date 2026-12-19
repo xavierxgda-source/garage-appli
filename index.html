@@ -63,23 +63,25 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
 <div id="vWelcome" hidden>
   <h1 style="margin-bottom:16px">Garage</h1>
   <section>
-    <h2>Ouvre ton lien d'invitation</h2>
-    <p class="mute">Cette appli ouvre le garage à distance. Pour l'utiliser, il te faut le lien d'invitation envoyé par l'administrateur. Ouvre-le sur ce téléphone, ou colle-le ici.</p>
-    <label for="paste">Lien d'invitation</label>
-    <textarea id="paste" placeholder="https://…#j=…" spellcheck="false"></textarea>
-    <button class="main" style="margin-top:12px;width:100%" onclick="usePasted()">Utiliser ce lien</button>
-    <div class="msg" id="wmsg" role="status"></div>
-  </section>
-  <section>
-    <h2>Accès administrateur</h2>
-    <p class="mute">Tu es l'administrateur ? Entre ton code pour ouvrir l'appli complète sur cet appareil.</p>
+    <h2>Connexion</h2>
     <form onsubmit="event.preventDefault();useCode()">
-      <label for="code">Code administrateur</label>
+      <label for="user">Identifiant</label>
+      <input id="user" autocomplete="username" autocapitalize="none" spellcheck="false" value="admin">
+      <label for="code">Mot de passe</label>
       <input id="code" type="password" autocomplete="current-password" spellcheck="false">
-      <button class="main" id="codeBtn" style="margin-top:12px;width:100%">Entrer</button>
+      <button class="main" id="codeBtn" style="margin-top:12px;width:100%">Se connecter</button>
     </form>
     <div class="msg" id="cmsg" role="status"></div>
   </section>
+  <details>
+    <summary class="mute">J'ai reçu un lien d'invitation</summary>
+    <section style="margin-top:10px">
+      <label for="paste">Lien d'invitation</label>
+      <textarea id="paste" placeholder="https://…#j=…" spellcheck="false"></textarea>
+      <button class="main" style="margin-top:12px;width:100%" onclick="usePasted()">Utiliser ce lien</button>
+      <div class="msg" id="wmsg" role="status"></div>
+    </section>
+  </details>
 </div>
 
 <div id="vApp" hidden>
