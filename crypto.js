@@ -36,11 +36,13 @@
   async function open(k, sealed) {
     const [ivH, ct, macH] = String(sealed).split('.');
     if (!ivH || !ct || !macH) return null;
-    const iv = unhex(ivH), mac = (await hmac(k, cat(enc.encode('M'), iv, enc.encode(ct)))).subarray(0, 16);
-    if (hex(mac) !== macH.toLowerCase()) return null;
-    const data = unb64(ct), ks = await keystream(k, iv, data.length);
-    for (let i = 0; i < data.length; i++) data[i] ^= ks[i];
-    return dec.decode(data);
+    try {  // message abîmé (hex ou base64 invalide) : null aussi, jamais d'exception (1.0.1)
+      const iv = unhex(ivH), mac = (await hmac(k, cat(enc.encode('M'), iv, enc.encode(ct)))).subarray(0, 16);
+      if (hex(mac) !== macH.toLowerCase()) return null;
+      const data = unb64(ct), ks = await keystream(k, iv, data.length);
+      for (let i = 0; i < data.length; i++) data[i] ^= ks[i];
+      return dec.decode(data);
+    } catch (e) { return null; }
   }
 
   async function seal(k, plain, iv) {  // (tests : la carte chiffre, l'appli ne fait qu'ouvrir)

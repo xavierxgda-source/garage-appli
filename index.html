@@ -70,6 +70,16 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
     <button class="main" style="margin-top:12px;width:100%" onclick="usePasted()">Utiliser ce lien</button>
     <div class="msg" id="wmsg" role="status"></div>
   </section>
+  <section>
+    <h2>Accès administrateur</h2>
+    <p class="mute">Tu es l'administrateur ? Entre ton code pour ouvrir l'appli complète sur cet appareil.</p>
+    <form onsubmit="event.preventDefault();useCode()">
+      <label for="code">Code administrateur</label>
+      <input id="code" type="password" autocomplete="current-password" spellcheck="false">
+      <button class="main" id="codeBtn" style="margin-top:12px;width:100%">Entrer</button>
+    </form>
+    <div class="msg" id="cmsg" role="status"></div>
+  </section>
 </div>
 
 <div id="vApp" hidden>
@@ -133,6 +143,19 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
   <div id="pMe" hidden>
     <section><h2>Cet appareil</h2><p id="meInfo" class="mute"></p>
       <div class="acts"><button class="text" onclick="forget()">Retirer l'accès de cet appareil</button></div></section>
+    <section id="codeBox" hidden><h2>Code administrateur</h2>
+      <p class="mute">Permet d'ouvrir l'appli en administrateur depuis la page d'accueil, sur n'importe quel appareil, avec un code. Au moins 10 caractères : une petite phrase est idéale.</p>
+      <label for="nCode">Nouveau code</label><input id="nCode" type="password" autocomplete="new-password" spellcheck="false">
+      <label for="nCode2">Encore une fois</label><input id="nCode2" type="password" autocomplete="new-password" spellcheck="false">
+      <div class="acts"><button class="main" id="nCodeBtn" onclick="makeCode()">Créer le code</button></div>
+      <div class="msg" id="ncmsg" role="status"></div>
+      <div id="codeOut" hidden>
+        <p class="mute">Dernière étape : mets ce fichier <b>admin.json</b> en ligne avec l'appli (GitHub, à côté de index.html), ou envoie son contenu à Claude. Il est chiffré avec ton code.</p>
+        <textarea id="codeJson" readonly></textarea>
+        <div class="acts"><button class="main" onclick="saveCodeFile()">Télécharger admin.json</button><button onclick="copyCodeFile()">Copier</button></div>
+        <p class="mute">Pour retirer cet accès : onglet Contacts, supprime « Accès par code ».</p>
+      </div>
+    </section>
   </div>
 </div>
 </main>
