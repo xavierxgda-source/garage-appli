@@ -3,7 +3,7 @@
 Appli web installable sur téléphone (Android et iPhone) et utilisable sur PC.
 Elle parle à la serrure via le serveur MQTT HiveMQ ; aucun port n'est ouvert sur la box.
 
-Version de l'appli : 1.0.1 (pour la serrure 1.8.0 ou plus ; 1.9.1 conseillée).
+Version de l'appli : 1.1.0 (pour la serrure 1.8.0 ou plus ; 1.9.1 conseillée).
 
 ## Fichiers
 | Fichier | Rôle |
@@ -28,3 +28,11 @@ Autre choix sans compte GitHub : Netlify ou Cloudflare Pages (glisser-déposer l
 
 ## Mise à jour de l'appli
 Remplace les fichiers modifiés sur GitHub, et change `VERSION` dans `sw.js` pour que les téléphones prennent la nouvelle version.
+
+## Accès administrateur par code (1.1.0)
+La page d'accueil (sans lien) propose « Accès administrateur » : un code ouvre l'appli complète.
+1. Dans l'appli, en administrateur : onglet **Appareil** > « Code administrateur » > choisis un code (10 caractères ou plus).
+   L'appli crée dans la serrure un contact administrateur « Accès par code » et prépare le fichier `admin.json`.
+2. Mets `admin.json` en ligne à côté de `index.html` (il est chiffré avec le code : sans le code, il ne sert à rien).
+3. Pour retirer cet accès : onglet Contacts, supprime « Accès par code ». Pour changer de code, refais l'étape 1.
+Le fichier étant public, choisis un code long (une petite phrase) : un code court pourrait être deviné.

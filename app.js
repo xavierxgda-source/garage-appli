@@ -1,7 +1,7 @@
 // Appli Garage : ouverture à distance et gestion des contacts.
 // Tout passe par le serveur MQTT ; chaque commande est signée avec la clé de ce contact.
 'use strict';
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.1.0';
 const C = window.GarageCrypto;
 const $ = id => document.getElementById(id);
 const STORE = 'garage.acces';
@@ -27,6 +27,67 @@ function inviteLink(j) {
 function usePasted() {
   try { const j = parseInvite($('paste').value.trim()); localStorage.setItem(STORE, JSON.stringify(j)); start(j); }
   catch (e) { say('wmsg', e.message, 'err'); }
+}
+
+// ---------- Accès administrateur par code (1.1.0) ----------
+// admin.json, publié avec l'appli, contient un lien d'administrateur chiffré (AES-GCM) avec une clé
+// tirée du code (PBKDF2-SHA256). Sans le bon code, le fichier ne sert à rien.
+const CODE_ITER = 600000, CODE_NAME = 'Accès par code';
+async function codeKey(code, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', C.enc.encode(code.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, base,
+    { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function useCode() {
+  const code = $('code').value;
+  if (!code) return say('cmsg', 'Entre ton code.', 'err');
+  $('codeBtn').disabled = true; say('cmsg', 'Vérification…');
+  try {
+    let f;
+    try {
+      const r = await fetch('admin.json', { cache: 'no-store' });
+      if (r.status === 404) throw new Error("Aucun code administrateur n'est encore configuré.");
+      f = await r.json();
+    } catch (e) { throw e.message.startsWith('Aucun') ? e : new Error('Impossible de lire le code (pas de réseau ?).'); }
+    let plain;
+    try {
+      const k = await codeKey(code, C.unb64url(f.s), f.i);
+      plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: C.unb64url(f.n) }, k, C.unb64url(f.d));
+    } catch (e) { throw new Error('Code incorrect.'); }
+    const j = parseInvite('#j=' + C.b64url(new Uint8Array(plain)));
+    localStorage.setItem(STORE, JSON.stringify(j));
+    $('code').value = ''; say('cmsg', '');
+    start(j);
+  } catch (e) { say('cmsg', e.message, 'err'); }
+  $('codeBtn').disabled = false;
+}
+async function makeCode() {
+  const code = $('nCode').value;
+  if (code.length < 10) return say('ncmsg', 'Le code doit faire au moins 10 caractères.', 'err');
+  if (code !== $('nCode2').value) return say('ncmsg', 'Les deux codes ne sont pas identiques.', 'err');
+  $('nCodeBtn').disabled = true; say('ncmsg', 'Création d\'un accès administrateur dans la serrure…');
+  try {
+    // Un contact à part : on peut le retirer sans toucher aux autres accès
+    const newKey = crypto.getRandomValues(new Uint8Array(16));
+    const r = await send('add', [CODE_NAME, 2, 127, 0, 0, 0, 0], async (nonce, a) => [...a, await C.maskKey(key, nonce, newKey)]);
+    const j = { v: 1, w: acc.w, u: acc.u, p: acc.p, g: acc.g, c: r.id, k: C.hex(newKey), n: 'Administrateur', r: 2 };
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const k = await codeKey(code, salt, CODE_ITER);
+    const d = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, C.enc.encode(JSON.stringify(j))));
+    $('codeJson').value = JSON.stringify({ v: 1, i: CODE_ITER, s: C.b64url(salt), n: C.b64url(iv), d: C.b64url(d) });
+    $('codeOut').hidden = false; $('nCode').value = $('nCode2').value = '';
+    say('ncmsg', 'Code créé.', 'good');
+  } catch (e) { say('ncmsg', e.message, 'err'); }
+  $('nCodeBtn').disabled = false;
+}
+function saveCodeFile() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('codeJson').value], { type: 'application/json' }));
+  a.download = 'admin.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function copyCodeFile() {
+  try { await navigator.clipboard.writeText($('codeJson').value); } catch (e) { $('codeJson').select(); document.execCommand('copy'); }
+  say('ncmsg', 'Contenu copié.', 'good');
 }
 
 // ---------- Connexion MQTT ----------
@@ -123,7 +184,7 @@ function drawNet(err) {
 }
 
 function setRole(r) {
-  $('nHist').hidden = r < 1; $('nContacts').hidden = r < 2;
+  $('nHist').hidden = r < 1; $('nContacts').hidden = r < 2; $('codeBox').hidden = r < 2;
 }
 
 function drawButtons() {
