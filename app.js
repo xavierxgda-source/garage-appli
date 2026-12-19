@@ -1,7 +1,7 @@
 // Appli Garage : ouverture à distance et gestion des contacts.
 // Tout passe par le serveur MQTT ; chaque commande est signée avec la clé de ce contact.
 'use strict';
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const C = window.GarageCrypto;
 const $ = id => document.getElementById(id);
 const STORE = 'garage.acces';
@@ -40,20 +40,21 @@ async function codeKey(code, salt, iter) {
 }
 async function useCode() {
   const code = $('code').value;
-  if (!code) return say('cmsg', 'Entre ton code.', 'err');
+  if ($('user').value.trim().toLowerCase() !== 'admin') return say('cmsg', 'Identifiant ou mot de passe incorrect.', 'err');
+  if (!code) return say('cmsg', 'Entre le mot de passe.', 'err');
   $('codeBtn').disabled = true; say('cmsg', 'Vérification…');
   try {
     let f;
     try {
       const r = await fetch('admin.json', { cache: 'no-store' });
-      if (r.status === 404) throw new Error("Aucun code administrateur n'est encore configuré.");
+      if (r.status === 404) throw new Error("La connexion n'est pas encore configurée.");
       f = await r.json();
-    } catch (e) { throw e.message.startsWith('Aucun') ? e : new Error('Impossible de lire le code (pas de réseau ?).'); }
+    } catch (e) { throw e.message.startsWith('La connexion') ? e : new Error('Pas de réseau ? Réessaie.'); }
     let plain;
     try {
       const k = await codeKey(code, C.unb64url(f.s), f.i);
       plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: C.unb64url(f.n) }, k, C.unb64url(f.d));
-    } catch (e) { throw new Error('Code incorrect.'); }
+    } catch (e) { throw new Error('Identifiant ou mot de passe incorrect.'); }
     const j = parseInvite('#j=' + C.b64url(new Uint8Array(plain)));
     localStorage.setItem(STORE, JSON.stringify(j));
     $('code').value = ''; say('cmsg', '');
