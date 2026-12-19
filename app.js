@@ -1,7 +1,7 @@
 // Appli Garage : ouverture à distance et gestion des contacts.
 // Tout passe par le serveur MQTT ; chaque commande est signée avec la clé de ce contact.
 'use strict';
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const C = window.GarageCrypto;
 const $ = id => document.getElementById(id);
 const STORE = 'garage.acces';
@@ -78,26 +78,32 @@ async function unlockAdmin() {
 function showAdmin() {
   const ok = sessionStorage.getItem('garage.admin') === '1';
   $('aLock').hidden = ok; $('aBody').hidden = !ok;
-  if (ok) { loadFingers(); loadContacts(); loadEvents(); }
+  if (ok) { loadFingers(); loadContacts(); }
 }
 
 // ---------- Empreintes (administrateurs, 1.2.0) ----------
 let enrollTimer = null;
+// 1.2.1 : empreintes regroupées par prénom (une personne peut avoir plusieurs doigts)
 async function loadFingers() {
   try {
-    const list = (await send('fingers')).fingers;
+    const list = (await send('fingers')).fingers, people = new Map();
+    for (const f of list) { const k = f.name || ('Empreinte n° ' + f.id); if (!people.has(k)) people.set(k, []); people.get(k).push(f); }
     const ul = $('fl'); ul.replaceChildren();
     if (!list.length) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = 'Aucune empreinte'; ul.append(li); }
-    for (const f of list) {
-      const li = document.createElement('li'), b = document.createElement('b'), x = document.createElement('button');
-      b.textContent = f.name || ('Empreinte n° ' + f.id); x.className = 'text'; x.textContent = 'Supprimer';
-      x.onclick = () => delFinger(f);
-      li.append(b, x); ul.append(li);
+    for (const [name, fs] of people) {
+      const li = document.createElement('li'), d = document.createElement('div'), b = document.createElement('b'), m = document.createElement('span'), acts = document.createElement('div');
+      b.textContent = name; m.className = 'mute'; m.textContent = fs.length + (fs.length > 1 ? ' doigts' : ' doigt');
+      d.append(b, m);
+      const add = document.createElement('button'); add.textContent = '+ doigt'; add.onclick = () => { $('fName').value = name; enrollFinger(); };
+      acts.append(add);
+      fs.forEach((f, i) => { const x = document.createElement('button'); x.className = 'text'; x.textContent = fs.length > 1 ? 'Suppr. ' + (i + 1) : 'Supprimer'; x.onclick = () => delFinger(f, name, fs.length > 1 ? i + 1 : 0); acts.append(x); });
+      acts.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end';
+      li.append(d, acts); ul.append(li);
     }
   } catch (e) { say('fmsg', e.message, 'err'); }
 }
-async function delFinger(f) {
-  if (!confirm('Supprimer l\'empreinte de ' + (f.name || 'n° ' + f.id) + ' ?')) return;
+async function delFinger(f, name, n) {
+  if (!confirm('Supprimer ' + (n ? 'le doigt ' + n + ' de ' : 'l\'empreinte de ') + name + ' ?')) return;
   try { await send('fdel', [f.id]); say('fmsg', 'Empreinte supprimée.', 'good'); loadFingers(); }
   catch (e) { say('fmsg', e.message, 'err'); }
 }
@@ -216,7 +222,7 @@ function drawNet(err) {
 }
 
 function setRole(r) {
-  $('nHist').hidden = r !== 1; $('nAdmin').hidden = r < 2;
+  $('nHist').hidden = r < 1; $('nAdmin').hidden = r < 2;
 }
 
 function drawButtons() {
@@ -285,7 +291,7 @@ const LBL = { unlock: 'Ouverture', lock: 'Fermeture', unknown: 'Doigt refusé', 
 async function loadEvents() {
   try {
     const r = await send('events', [0]);
-    const ul = $(acc.r === 2 ? 'ev2' : 'ev'); ul.replaceChildren();
+    const ul = $('ev'); ul.replaceChildren();
     const list = r.events.slice().reverse();
     if (!list.length) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = 'Aucun événement'; ul.append(li); }
     for (const e of list) {
@@ -296,7 +302,7 @@ async function loadEvents() {
       if (e.type === 'unknown' || e.type === 'lockout') li.className = 'bad';
       t.textContent = when(e.time); d.append(b, m); li.append(d, t); ul.append(li);
     }
-  } catch (e) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = e.message; $(acc.r === 2 ? 'ev2' : 'ev').replaceChildren(li); }
+  } catch (e) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = e.message; $('ev').replaceChildren(li); }
 }
 
 // ---------- Contacts (administrateurs) ----------

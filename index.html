@@ -118,13 +118,13 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
     <div id="aBody" hidden>
       <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Empreintes</h2></div>
         <ul id="fl"></ul>
-        <label for="fName">Ajouter une empreinte : prénom</label><input id="fName" maxlength="32" autocomplete="off">
+        <p class="mute">Une personne peut avoir plusieurs doigts : « + doigt » à côté de son prénom.</p>
+        <label for="fName">Nouvelle personne : prénom</label><input id="fName" maxlength="32" autocomplete="off">
         <div class="acts"><button class="main" id="fBtn" onclick="enrollFinger()">Ajouter</button><button id="fCancel" onclick="cancelEnroll()" hidden>Annuler</button></div>
         <div class="msg" id="fmsg" role="status" aria-live="polite"></div>
       </section>
       <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Personnes</h2><button class="main" onclick="editContact(null)">Ajouter</button></div>
         <p class="mute">Personnes qui ont l'appli sur leur téléphone pour ouvrir, même sans empreinte.</p><ul id="cl"></ul><div class="msg" id="clmsg" role="status"></div></section>
-      <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Historique</h2><button onclick="loadEvents()">Actualiser</button></div><ul id="ev2"></ul></section>
       <div class="acts"><button class="text" onclick="forget()">Se déconnecter de ce téléphone</button></div>
     </div>
   </div>
