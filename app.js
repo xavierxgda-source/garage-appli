@@ -1,7 +1,7 @@
 // Appli Garage : ouverture à distance et gestion des contacts.
 // Tout passe par le serveur MQTT ; chaque commande est signée avec la clé de ce contact.
 'use strict';
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 const C = window.GarageCrypto;
 const $ = id => document.getElementById(id);
 const STORE = 'garage.acces';
@@ -62,34 +62,66 @@ async function useCode() {
   } catch (e) { say('cmsg', e.message, 'err'); }
   $('codeBtn').disabled = false;
 }
-async function makeCode() {
-  const code = $('nCode').value;
-  if (code.length < 10) return say('ncmsg', 'Le code doit faire au moins 10 caractères.', 'err');
-  if (code !== $('nCode2').value) return say('ncmsg', 'Les deux codes ne sont pas identiques.', 'err');
-  $('nCodeBtn').disabled = true; say('ncmsg', 'Création d\'un accès administrateur dans la serrure…');
+// Espace administrateur : même code que la connexion (vérifié en ouvrant admin.json), une fois par visite
+async function unlockAdmin() {
+  const code = $('aCode').value;
+  $('aBtn').disabled = true; say('amsg2', 'Vérification…');
   try {
-    // Un contact à part : on peut le retirer sans toucher aux autres accès
-    const newKey = crypto.getRandomValues(new Uint8Array(16));
-    const r = await send('add', [CODE_NAME, 2, 127, 0, 0, 0, 0], async (nonce, a) => [...a, await C.maskKey(key, nonce, newKey)]);
-    const j = { v: 1, w: acc.w, u: acc.u, p: acc.p, g: acc.g, c: r.id, k: C.hex(newKey), n: 'Administrateur', r: 2 };
-    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-    const k = await codeKey(code, salt, CODE_ITER);
-    const d = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, C.enc.encode(JSON.stringify(j))));
-    $('codeJson').value = JSON.stringify({ v: 1, i: CODE_ITER, s: C.b64url(salt), n: C.b64url(iv), d: C.b64url(d) });
-    $('codeOut').hidden = false; $('nCode').value = $('nCode2').value = '';
-    say('ncmsg', 'Code créé.', 'good');
-  } catch (e) { say('ncmsg', e.message, 'err'); }
-  $('nCodeBtn').disabled = false;
+    const f = await (await fetch('admin.json', { cache: 'no-store' })).json();
+    try { await crypto.subtle.decrypt({ name: 'AES-GCM', iv: C.unb64url(f.n) }, await codeKey(code, C.unb64url(f.s), f.i), C.unb64url(f.d)); }
+    catch (e) { throw new Error('Code incorrect.'); }
+    sessionStorage.setItem('garage.admin', '1'); $('aCode').value = ''; say('amsg2', '');
+    showAdmin();
+  } catch (e) { say('amsg2', e.message.startsWith('Code') ? e.message : 'Pas de réseau ? Réessaie.', 'err'); }
+  $('aBtn').disabled = false;
 }
-function saveCodeFile() {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([$('codeJson').value], { type: 'application/json' }));
-  a.download = 'admin.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+function showAdmin() {
+  const ok = sessionStorage.getItem('garage.admin') === '1';
+  $('aLock').hidden = ok; $('aBody').hidden = !ok;
+  if (ok) { loadFingers(); loadContacts(); loadEvents(); }
 }
-async function copyCodeFile() {
-  try { await navigator.clipboard.writeText($('codeJson').value); } catch (e) { $('codeJson').select(); document.execCommand('copy'); }
-  say('ncmsg', 'Contenu copié.', 'good');
+
+// ---------- Empreintes (administrateurs, 1.2.0) ----------
+let enrollTimer = null;
+async function loadFingers() {
+  try {
+    const list = (await send('fingers')).fingers;
+    const ul = $('fl'); ul.replaceChildren();
+    if (!list.length) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = 'Aucune empreinte'; ul.append(li); }
+    for (const f of list) {
+      const li = document.createElement('li'), b = document.createElement('b'), x = document.createElement('button');
+      b.textContent = f.name || ('Empreinte n° ' + f.id); x.className = 'text'; x.textContent = 'Supprimer';
+      x.onclick = () => delFinger(f);
+      li.append(b, x); ul.append(li);
+    }
+  } catch (e) { say('fmsg', e.message, 'err'); }
 }
+async function delFinger(f) {
+  if (!confirm('Supprimer l\'empreinte de ' + (f.name || 'n° ' + f.id) + ' ?')) return;
+  try { await send('fdel', [f.id]); say('fmsg', 'Empreinte supprimée.', 'good'); loadFingers(); }
+  catch (e) { say('fmsg', e.message, 'err'); }
+}
+const ENROLL = { wait_first: 'Pose le doigt sur le capteur du garage…', remove_finger: 'Retire le doigt…', wait_second: 'Repose le même doigt…' };
+async function enrollFinger() {
+  const name = $('fName').value.replace(/\|/g, ' ').trim();
+  if (!name) return say('fmsg', 'Indique un prénom.', 'err');
+  $('fBtn').disabled = true;
+  try {
+    await send('fenroll', [name]);
+    $('fCancel').hidden = false; say('fmsg', ENROLL.wait_first);
+    clearInterval(enrollTimer);
+    enrollTimer = setInterval(async () => {
+      try {
+        const r = await send('fstate');
+        if (r.state === 'done') { stopEnroll(); $('fName').value = ''; say('fmsg', 'Empreinte de ' + name + ' enregistrée.', 'good'); loadFingers(); }
+        else if (r.state === 'failed' || r.state === 'idle') { stopEnroll(); say('fmsg', r.message || 'Enregistrement arrêté. Réessaie.', 'err'); }
+        else say('fmsg', r.message || ENROLL[r.state] || '…');
+      } catch (e) { /* on réessaie à la prochaine seconde */ }
+    }, 1200);
+  } catch (e) { say('fmsg', e.message, 'err'); $('fBtn').disabled = false; }
+}
+function stopEnroll() { clearInterval(enrollTimer); enrollTimer = null; $('fCancel').hidden = true; $('fBtn').disabled = false; }
+async function cancelEnroll() { stopEnroll(); try { await send('fcancel'); } catch (e) {} say('fmsg', 'Annulé.'); }
 
 // ---------- Connexion MQTT ----------
 const topic = s => 'garage/' + acc.g + '/' + s;
@@ -100,7 +132,6 @@ async function start(j) {
   state = null; removed = false; lastStateT = 0;
   $('vWelcome').hidden = true; $('vApp').hidden = false; $('nav').hidden = false;
   $('hello').textContent = 'Bonjour ' + acc.n;
-  $('meInfo').textContent = acc.n + ' · ' + ROLES[acc.r || 0] + ' · appli ' + APP_VERSION;
   setRole(acc.r || 0);
   show('pPorte');
   if (client) client.end(true);
@@ -185,7 +216,7 @@ function drawNet(err) {
 }
 
 function setRole(r) {
-  $('nHist').hidden = r < 1; $('nContacts').hidden = r < 2; $('codeBox').hidden = r < 2;
+  $('nHist').hidden = r !== 1; $('nAdmin').hidden = r < 2;
 }
 
 function drawButtons() {
@@ -226,7 +257,7 @@ function drawState() {
   $('st').textContent = state.moving ? (state.target ? 'Fermeture…' : 'Ouverture…') : state.locked ? 'Fermé' : 'Ouvert';
   $('stSub').textContent = online === false ? 'Dernier état connu, serrure hors ligne' : 'Mis à jour ' + when(state.t);
   const me = state.me;
-  $('myRules').textContent = (me.allowed ? '' : 'Pas maintenant : ' + (me.why || 'non autorisé') + '. ') + rulesText(me);
+  $('myRules').hidden = me.allowed; $('myRules').textContent = me.allowed ? '' : 'Pas maintenant : ' + (me.why || 'non autorisé') + '.';
   if (state.last) {
     $('lastS').hidden = false;
     $('lastN').textContent = state.last.name || 'Entrée sans prénom';
@@ -242,7 +273,8 @@ function drawState() {
 async function act(a) {
   say('amsg', a === 'unlock' ? 'Ouverture demandée…' : 'Fermeture demandée…');
   $('bU').disabled = $('bL').disabled = true;
-  try { await send(a); say('amsg', a === 'unlock' ? 'Ouverture lancée.' : 'Fermeture lancée.', 'good'); setTimeout(() => say('amsg', ''), 4000); }
+  const who = $('who').value.replace(/\|/g, ' ').trim().slice(0, 32);
+  try { await send(a, who ? [who] : []); if (a === 'unlock') $('who').value = ''; say('amsg', a === 'unlock' ? 'Ouverture lancée.' : 'Fermeture lancée.', 'good'); setTimeout(() => say('amsg', ''), 4000); }
   catch (e) { say('amsg', e.message, 'err'); }
   drawButtons();
 }
@@ -253,7 +285,7 @@ const LBL = { unlock: 'Ouverture', lock: 'Fermeture', unknown: 'Doigt refusé', 
 async function loadEvents() {
   try {
     const r = await send('events', [0]);
-    const ul = $('ev'); ul.replaceChildren();
+    const ul = $(acc.r === 2 ? 'ev2' : 'ev'); ul.replaceChildren();
     const list = r.events.slice().reverse();
     if (!list.length) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = 'Aucun événement'; ul.append(li); }
     for (const e of list) {
@@ -264,7 +296,7 @@ async function loadEvents() {
       if (e.type === 'unknown' || e.type === 'lockout') li.className = 'bad';
       t.textContent = when(e.time); d.append(b, m); li.append(d, t); ul.append(li);
     }
-  } catch (e) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = e.message; $('ev').replaceChildren(li); }
+  } catch (e) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = e.message; $(acc.r === 2 ? 'ev2' : 'ev').replaceChildren(li); }
 }
 
 // ---------- Contacts (administrateurs) ----------
@@ -299,9 +331,9 @@ const fromDate = (v, plusDay) => { if (!v) return 0; const [y, m, d] = v.split('
 
 function editContact(c) {
   editing = c;
-  $('eTitle').textContent = c ? c.name : 'Nouveau contact';
+  $('eTitle').textContent = c ? c.name : 'Nouvelle personne';
   $('eName').value = c ? c.name : '';
-  $('eRole').value = c ? c.role : 0;
+  $('eRole').value = c && c.role === 2 ? 2 : 0;
   buildDays(c ? c.days : 127);
   const allDay = !c || c.from === c.to;
   $('eAllDay').checked = allDay; $('eHours').hidden = allDay;
@@ -314,7 +346,7 @@ function editContact(c) {
   $('eSave').textContent = c ? 'Enregistrer' : 'Créer et obtenir le lien';
   roleChanged(); say('emsg', ''); show('pEdit');
 }
-function roleChanged() { const admin = $('eRole').value === '2'; $('eRulesBox').hidden = admin; $('eAdminNote').hidden = !admin; }
+function roleChanged() {}
 
 function readForm() {
   const days = [...$('eDays').querySelectorAll('input')].reduce((m, x) => x.checked ? m | (1 << x.value) : m, 0);
@@ -329,14 +361,13 @@ function readForm() {
 async function saveContact() {
   const f = readForm();
   if (!f.name) return say('emsg', 'Indique un prénom.', 'err');
-  if (f.role !== 2 && !f.days) return say('emsg', 'Choisis au moins un jour.', 'err');
-  if (f.role !== 2 && !$('eAllDay').checked && f.from === f.to) return say('emsg', "Les heures de début et de fin doivent être différentes.", 'err');
-  const rules = [f.name, f.role, f.role === 2 ? 127 : f.days, f.from, f.to, f.vfrom, f.vuntil];
+  // 1.2.0 : pas de jours ni d'heures, une personne peut ouvrir à tout moment
+  const rules = [f.name.replace(/\|/g, ' '), f.role, 127, 0, 0, 0, 0];
   $('eSave').disabled = true; say('emsg', 'Envoi à la serrure…');
   try {
     if (editing) {
       await send('edit', [editing.id, ...rules, f.enabled ? 1 : 0]);
-      show('pContacts');
+      show('pAdmin');
     } else {
       const newKey = crypto.getRandomValues(new Uint8Array(16));
       const r = await send('add', rules, async (nonce, a) => [...a, await C.maskKey(key, nonce, newKey)]);
@@ -361,7 +392,7 @@ async function relink() {
 async function delContact() {
   const c = editing;
   if (!confirm('Supprimer ' + c.name + ' ? Son appli ne pourra plus ouvrir le garage.')) return;
-  try { await send('del', [c.id]); show('pContacts'); } catch (e) { say('emsg', e.message, 'err'); }
+  try { await send('del', [c.id]); show('pAdmin'); } catch (e) { say('emsg', e.message, 'err'); }
 }
 
 function showInvite(j) {
@@ -385,11 +416,11 @@ function forget() {
 
 // ---------- Navigation ----------
 function show(p) {
-  for (const id of ['pPorte', 'pHist', 'pContacts', 'pEdit', 'pInvite', 'pMe']) $(id).hidden = id !== p;
-  const tab = p === 'pEdit' || p === 'pInvite' ? 'pContacts' : p;
+  for (const id of ['pPorte', 'pHist', 'pAdmin', 'pEdit', 'pInvite']) $(id).hidden = id !== p;
+  const tab = p === 'pEdit' || p === 'pInvite' ? 'pAdmin' : p;
   document.querySelectorAll('nav a').forEach(a => a.dataset.p === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (p === 'pHist') loadEvents();
-  if (p === 'pContacts') loadContacts();
+  if (p === 'pAdmin') showAdmin();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav a').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); show(a.dataset.p); }));

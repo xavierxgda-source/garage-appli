@@ -92,39 +92,58 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
       <svg class="cyl" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="60" cy="60" r="38" fill="currentColor" opacity=".14"/><g class="slot"><rect x="55" y="28" width="10" height="64" rx="5" fill="currentColor"/></g></svg>
       <div id="st">…</div>
       <p class="mute" id="stSub">En attente de la serrure</p>
-      <div class="two"><button class="main" id="bU" onclick="act('unlock')" disabled>Ouvrir</button><button id="bL" onclick="act('lock')" disabled>Fermer</button></div>
+      <label for="who" style="text-align:left">Prénom de la personne (facultatif, pour l'accueil vocal)</label>
+      <input id="who" maxlength="32" autocomplete="off" placeholder="ex. Marie">
+      <div class="two" style="margin-top:12px"><button class="main" id="bU" onclick="act('unlock')" disabled>Ouvrir</button><button id="bL" onclick="act('lock')" disabled>Fermer</button></div>
       <div class="msg" id="amsg" role="status" aria-live="polite"></div>
     </section>
     <section class="alert" id="refused" hidden><b>Doigt refusé</b><p class="mute" id="refusedT"></p></section>
     <section id="lastS" hidden><h2>Dernière entrée</h2><p id="lastN" style="font-size:22px;font-weight:700"></p><p class="mute" id="lastT"></p></section>
-    <section><h2>Mon accès</h2><p id="myRules" class="mute"></p></section>
+    <p id="myRules" class="mute" hidden></p>
   </div>
 
   <div id="pHist" hidden>
     <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Historique</h2><button onclick="loadEvents()">Actualiser</button></div><ul id="ev"></ul></section>
   </div>
 
-  <div id="pContacts" hidden>
-    <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Contacts</h2><button class="main" onclick="editContact(null)">Ajouter</button></div>
-      <p class="mute">Personnes qui peuvent ouvrir avec cette appli, même sans empreinte.</p><ul id="cl"></ul><div class="msg" id="clmsg" role="status"></div></section>
+  <div id="pAdmin" hidden>
+    <section id="aLock">
+      <h2>Espace administrateur</h2>
+      <form onsubmit="event.preventDefault();unlockAdmin()">
+        <label for="aCode">Code</label><input id="aCode" type="password" autocomplete="current-password">
+        <button class="main" id="aBtn" style="margin-top:12px;width:100%">Entrer</button>
+      </form>
+      <div class="msg" id="amsg2" role="status"></div>
+    </section>
+    <div id="aBody" hidden>
+      <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Empreintes</h2></div>
+        <ul id="fl"></ul>
+        <label for="fName">Ajouter une empreinte : prénom</label><input id="fName" maxlength="32" autocomplete="off">
+        <div class="acts"><button class="main" id="fBtn" onclick="enrollFinger()">Ajouter</button><button id="fCancel" onclick="cancelEnroll()" hidden>Annuler</button></div>
+        <div class="msg" id="fmsg" role="status" aria-live="polite"></div>
+      </section>
+      <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Personnes</h2><button class="main" onclick="editContact(null)">Ajouter</button></div>
+        <p class="mute">Personnes qui ont l'appli sur leur téléphone pour ouvrir, même sans empreinte.</p><ul id="cl"></ul><div class="msg" id="clmsg" role="status"></div></section>
+      <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Historique</h2><button onclick="loadEvents()">Actualiser</button></div><ul id="ev2"></ul></section>
+      <div class="acts"><button class="text" onclick="forget()">Se déconnecter de ce téléphone</button></div>
+    </div>
   </div>
 
   <div id="pEdit" hidden>
     <section>
-      <h2 id="eTitle">Nouveau contact</h2>
+      <h2 id="eTitle">Nouvelle personne</h2>
       <label for="eName">Prénom</label><input id="eName" maxlength="32" autocomplete="off">
       <label for="eRole">Rôle</label>
-      <select id="eRole"><option value="0">Invité : ouvrir et fermer</option><option value="1">Famille : en plus, voir l'historique</option><option value="2">Administrateur : en plus, gérer les contacts</option></select>
-      <div id="eRulesBox">
+      <select id="eRole"><option value="0">Ouvrir et fermer</option><option value="2">Administrateur</option></select>
+      <div id="eRulesBox" hidden>
         <label>Jours autorisés</label>
         <div class="days" id="eDays"></div>
         <label class="chk" style="margin-top:14px"><input type="checkbox" id="eAllDay" onchange="$('eHours').hidden=this.checked"> Toute la journée</label>
         <div class="row" id="eHours" hidden><div><label for="eFrom">De</label><input type="time" id="eFrom" value="08:00"></div><div><label for="eTo">À</label><input type="time" id="eTo" value="20:00"></div></div>
         <div class="row"><div><label for="eVF">Début (facultatif)</label><input type="date" id="eVF"></div><div><label for="eVU">Fin, incluse (facultatif)</label><input type="date" id="eVU"></div></div>
       </div>
-      <p class="mute" id="eAdminNote" hidden>Un administrateur peut ouvrir à toute heure.</p>
       <label class="chk" style="margin-top:14px" id="eEnBox"><input type="checkbox" id="eEnabled" checked> Accès actif</label>
-      <div class="acts"><button onclick="show('pContacts')">Annuler</button><button class="main" id="eSave" onclick="saveContact()">Enregistrer</button></div>
+      <div class="acts"><button onclick="show('pAdmin')">Annuler</button><button class="main" id="eSave" onclick="saveContact()">Enregistrer</button></div>
       <div class="acts" id="eMore"><button onclick="relink()">Nouveau lien</button><button class="text" onclick="delContact()">Supprimer</button></div>
       <div class="msg" id="emsg" role="status"></div>
     </section>
@@ -137,35 +156,17 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
       <div id="qr" aria-label="QR code du lien d'invitation"></div>
       <textarea id="iLink" readonly></textarea>
       <div class="acts"><button class="main" id="iShare" onclick="shareLink()">Partager</button><button onclick="copyLink()">Copier</button></div>
-      <div class="acts"><button onclick="show('pContacts')">Terminé</button></div>
+      <div class="acts"><button onclick="show('pAdmin')">Terminé</button></div>
       <div class="msg" id="imsg" role="status"></div>
     </section>
   </div>
 
-  <div id="pMe" hidden>
-    <section><h2>Cet appareil</h2><p id="meInfo" class="mute"></p>
-      <div class="acts"><button class="text" onclick="forget()">Retirer l'accès de cet appareil</button></div></section>
-    <section id="codeBox" hidden><h2>Code administrateur</h2>
-      <p class="mute">Permet d'ouvrir l'appli en administrateur depuis la page d'accueil, sur n'importe quel appareil, avec un code. Au moins 10 caractères : une petite phrase est idéale.</p>
-      <label for="nCode">Nouveau code</label><input id="nCode" type="password" autocomplete="new-password" spellcheck="false">
-      <label for="nCode2">Encore une fois</label><input id="nCode2" type="password" autocomplete="new-password" spellcheck="false">
-      <div class="acts"><button class="main" id="nCodeBtn" onclick="makeCode()">Créer le code</button></div>
-      <div class="msg" id="ncmsg" role="status"></div>
-      <div id="codeOut" hidden>
-        <p class="mute">Dernière étape : mets ce fichier <b>admin.json</b> en ligne avec l'appli (GitHub, à côté de index.html), ou envoie son contenu à Claude. Il est chiffré avec ton code.</p>
-        <textarea id="codeJson" readonly></textarea>
-        <div class="acts"><button class="main" onclick="saveCodeFile()">Télécharger admin.json</button><button onclick="copyCodeFile()">Copier</button></div>
-        <p class="mute">Pour retirer cet accès : onglet Contacts, supprime « Accès par code ».</p>
-      </div>
-    </section>
-  </div>
 </div>
 </main>
 <nav id="nav" hidden aria-label="Pages">
   <a href="#" data-p="pPorte"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Porte</a>
   <a href="#" data-p="pHist" id="nHist" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Historique</a>
-  <a href="#" data-p="pContacts" id="nContacts" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3 6"/></svg>Contacts</a>
-  <a href="#" data-p="pMe"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14 3h-4l-.6 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2L10 21h4l.6-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>Appareil</a>
+  <a href="#" data-p="pAdmin" id="nAdmin" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>Admin</a>
 </nav>
 <script src="mqtt.min.js"></script>
 <script src="qrcode.js"></script>
