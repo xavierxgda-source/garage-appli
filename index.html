@@ -123,6 +123,14 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
         <div class="acts"><button class="main" id="fBtn" onclick="enrollFinger()">Ajouter</button><button id="fCancel" onclick="cancelEnroll()" hidden>Annuler</button></div>
         <div class="msg" id="fmsg" role="status" aria-live="polite"></div>
       </section>
+      <section><h2>Réglage du servo</h2>
+        <p class="mute">« Tester » fait bouger le servo à l'angle choisi, sans changer l'état de la serrure. Enregistre quand c'est bon.</p>
+        <div class="row"><div><label for="sMin">Angle fermé (°)</label><input id="sMin" type="number" min="0" max="180" inputmode="numeric"></div><div style="align-self:end"><button onclick="testAngle('sMin')">Tester</button></div></div>
+        <div class="row"><div><label for="sMax">Angle ouvert (°)</label><input id="sMax" type="number" min="0" max="180" inputmode="numeric"></div><div style="align-self:end"><button onclick="testAngle('sMax')">Tester</button></div></div>
+        <label for="sMv">Durée du mouvement (ms)</label><input id="sMv" type="number" min="300" max="5000" step="100" inputmode="numeric">
+        <div class="acts"><button class="main" id="sSave" onclick="saveAngles()">Enregistrer</button></div>
+        <div class="msg" id="smsg" role="status" aria-live="polite"></div>
+      </section>
       <section><div class="top" style="margin:0 0 8px"><h2 style="margin:0">Personnes</h2><button class="main" onclick="editContact(null)">Ajouter</button></div>
         <p class="mute">Personnes qui ont l'appli sur leur téléphone pour ouvrir, même sans empreinte.</p><ul id="cl"></ul><div class="msg" id="clmsg" role="status"></div></section>
       <div class="acts"><button class="text" onclick="forget()">Se déconnecter de ce téléphone</button></div>

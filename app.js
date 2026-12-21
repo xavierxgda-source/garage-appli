@@ -1,7 +1,7 @@
 // Appli Garage : ouverture à distance et gestion des contacts.
 // Tout passe par le serveur MQTT ; chaque commande est signée avec la clé de ce contact.
 'use strict';
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3.0';
 const C = window.GarageCrypto;
 const $ = id => document.getElementById(id);
 const STORE = 'garage.acces';
@@ -78,7 +78,26 @@ async function unlockAdmin() {
 function showAdmin() {
   const ok = sessionStorage.getItem('garage.admin') === '1';
   $('aLock').hidden = ok; $('aBody').hidden = !ok;
-  if (ok) { loadFingers(); loadContacts(); }
+  if (ok) { loadFingers(); loadAngles(); loadContacts(); }
+}
+
+// ---------- Angles du servo (1.3.0, serrure 1.11.0) ----------
+async function loadAngles() {
+  try { const r = await send('angles'); $('sMin').value = r.min; $('sMax').value = r.max; $('sMv').value = r.moveMs; $('sMin').max = $('sMax').max = r.limit; say('smsg', ''); }
+  catch (e) { say('smsg', /inconnue/.test(e.message) ? 'Mets la serrure à jour pour régler les angles ici.' : e.message, 'err'); }
+}
+async function testAngle(id) {
+  const a = parseInt($(id).value, 10);
+  if (isNaN(a)) return say('smsg', 'Indique un angle.', 'err');
+  say('smsg', 'Le servo va à ' + a + '°…');
+  try { await send('testangle', [a]); say('smsg', 'Servo à ' + a + '°.', 'good'); } catch (e) { say('smsg', e.message, 'err'); }
+}
+async function saveAngles() {
+  const mn = parseInt($('sMin').value, 10), mx = parseInt($('sMax').value, 10), mv = parseInt($('sMv').value, 10);
+  if (isNaN(mn) || isNaN(mx)) return say('smsg', 'Indique les deux angles.', 'err');
+  $('sSave').disabled = true;
+  try { await send('setangles', [mn, mx, isNaN(mv) ? '' : mv]); say('smsg', 'Angles enregistrés.', 'good'); } catch (e) { say('smsg', e.message, 'err'); }
+  $('sSave').disabled = false;
 }
 
 // ---------- Empreintes (administrateurs, 1.2.0) ----------
